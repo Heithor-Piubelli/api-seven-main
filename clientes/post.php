@@ -18,9 +18,9 @@ try {
         $aniversario = $postfields['aniversario'] ?? null;
 
         // Verifica campos obrigatórios
-        if (empty($nome) || empty($tipo_usuario) || empty($email) || empty($senha) || empty($aniversario)) {
+        if (empty($nome) || empty($tipo_usuario) || empty($email) || empty($senha)) {
             http_response_code(400);
-            throw new Exception('Todos os campos são obrigatórios');
+            throw new Exception('nome , tipo_usuario, email e senha são obrigatórios.');
         }
 
         $sql = "

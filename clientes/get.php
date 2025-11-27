@@ -1,110 +1,129 @@
 <?php
-
-header('Content-Type: application/json');
-
-include("../conexao.php");
-include("../headers.php");
+// Certifique-se de que a conexão $conn está definida antes deste script
+include_once '../conexao.php';
+include_once '../headers.php';
+header('Content-Type: application/json; charset=utf-8');
 
 try {
+    // Inicializa variáveis
+    $result = [];
+    $stmt = null;
 
-    // Verifica se há filtros na URL e prepara a consulta conforme o filtro
-    if (isset($_GET["id_cliente"]) && is_numeric($_GET["id_cliente"])) {
+    // Verifica se há um ID na URL para consulta específica
+    if (isset($_GET["id"]) && is_numeric($_GET["id"])) {
+        $id = $_GET["id"];
 
-        // Filtro por ID do cliente
         $sql = "
-            SELECT *
-            FROM cliente
+            SELECT * 
+            FROM clientes
             WHERE id_cliente = :id
         ";
-        $stmt = $conexao->prepare($sql);
-        $stmt->bindParam(':id', $_GET["id_cliente"], PDO::PARAM_INT);
+        $stmt = $conn->prepare($sql);
+        $stmt->bindParam(':id', $id, PDO::PARAM_INT);
+    } elseif (
+        isset($_GET["email"]) && is_string($_GET["email"]) &&
+        isset($_GET["senha"]) && is_string($_GET["senha"])
+    ) {
+        $email = trim($_GET["email"]);
+        $senha = sha1(trim($_GET["senha"]));
 
-    } elseif (isset($_GET["nome"]) && is_string($_GET["nome"])) {
-
-        // Filtro por nome do cliente (busca parcial)
         $sql = "
-            SELECT *
-            FROM cliente
+        SELECT * 
+        FROM clientes
+        WHERE email = :email
+        AND senha = :senha
+    ";
+        $stmt = $conn->prepare($sql);
+        $stmt->bindValue(':email', $email, PDO::PARAM_STR);
+        $stmt->bindValue(':senha', $senha, PDO::PARAM_STR);
+    }
+
+    // Verifica se há um NOME na URL para consulta
+    elseif (isset($_GET["nome"]) && is_string($_GET["nome"])) {
+        $nome = $_GET["nome"];
+
+        $sql = "
+            SELECT * 
+            FROM clientes
             WHERE nome LIKE :nome
             ORDER BY nome
         ";
-        $stmt = $conexao->prepare($sql);
-        $nome = "%" . $_GET["nome"] . "%";
-        $stmt->bindParam(':nome', $nome, PDO::PARAM_STR);
+        $stmt = $conn->prepare($sql);
+        $stmt->bindValue(':nome', '%' . $nome . '%', PDO::PARAM_STR);
+    }
+    // Verifica se há uma Cidade na URL para consulta
+    elseif (isset($_GET["cidade"]) && is_string($_GET["cidade"])) {
+        $cidade = $_GET["cidade"];
 
-    } elseif (isset($_GET["tipo_usuario"]) && is_string($_GET["tipo_usuario"])) {
-
-        // Filtro por nome do cliente (busca parcial)
         $sql = "
-            SELECT *
-            FROM cliente
-            WHERE tipo_usuario LIKE :tipo_usuario
+            SELECT * 
+            FROM clientes
+            WHERE cidade LIKE :cidade
             ORDER BY nome
         ";
-        $stmt = $conexao->prepare($sql);
-        $tipo = "%" . $_GET["tipo_usuario"] . "%";
-        $stmt->bindParam(':tipo_usuario', $tipo, PDO::PARAM_STR);
-
-    } elseif (isset($_GET["email"]) && is_string($_GET["email"])) {
-
-        // Filtro por email do cliente (busca parcial)
+        $stmt = $conn->prepare($sql);
+        $stmt->bindValue(':cidade', '%' . $cidade . '%', PDO::PARAM_STR);
+    }
+    // Consulta todos os clientes
+    else {
         $sql = "
-            SELECT *
-            FROM cliente
-            WHERE email LIKE :email
+            SELECT * 
+            FROM clientes
             ORDER BY nome
         ";
-        $stmt = $conexao->prepare($sql);
-        $email = "%" . $_GET["email"] . "%";
-        $stmt->bindParam(':email', $email, PDO::PARAM_STR);
-
-    } else {
-
-        // Sem filtros, retorna todos os clientes ordenados por nome
-        $sql = "
-            SELECT *
-            FROM cliente
-            ORDER BY nome
-        ";
-        $stmt = $conexao->prepare($sql);
-
+        $stmt = $conn->prepare($sql);
     }
 
-    // Executa a consulta
+    // Executar a sintaxe SQL
     $stmt->execute();
-
     $data = $stmt->fetchAll(PDO::FETCH_OBJ);
 
-    // Verifica se o resultado está vazio
-    if (empty($data)) {
-        http_response_code(204); // No Content
-        echo json_encode([
-            'status' => 'empty',
-            'message' => 'Nenhum cliente encontrado.'
-        ]);
-        exit;
+    // Se for consulta de usuários (login), não processa endereço
+    if (
+        isset($_GET["email"]) && is_string($_GET["email"]) &&
+        isset($_GET["senha"]) && is_string($_GET["senha"])
+    ) {
+        if (empty($data)) {
+            http_response_code(204);
+            exit;
+        } else {
+            $result = [
+                'status' => 'success',
+                'message' => 'Data found',
+                'data' => $data
+            ];
+        }
+    } else {
+        // Processa endereço apenas para clientes
+        if (empty($data)) {
+            http_response_code(204);
+            exit;
+        } else {
+            foreach ($data as $key => $cliente) {
+                $data[$key]->endereco = [
+                    'logradouro' => $cliente->logradouro ?? null,
+                    'numero' => $cliente->numero ?? null,
+                    'complemento' => $cliente->complemento ?? null,
+                    'bairro' => $cliente->bairro ?? null,
+                    'cidade' => $cliente->cidade ?? null,
+                    'estado' => $cliente->estado ?? null,
+                    'cep' => $cliente->cep ?? null
+                ];
+                unset($data[$key]->logradouro, $data[$key]->numero, $data[$key]->complemento, $data[$key]->bairro, $data[$key]->cidade, $data[$key]->estado, $data[$key]->cep);
+            }
+            $result = [
+                'status' => 'success',
+                'message' => 'Data found',
+                'data' => $data
+            ];
+        }
     }
-
-    // Retorna o resultado da consulta
-    echo json_encode([
-        'status' => 'success',
-        'message' => 'Consulta realizada com sucesso.',
-        'data' => $data
-    ]);
-
 } catch (Exception $e) {
-
-    // Em caso de erro, retorna status 500 e mensagem de erro
-    http_response_code(500);
-    echo json_encode([
+    $result = [
         'status' => 'error',
-        'message' => 'Erro: ' . $e->getMessage()
-    ]);
+        'message' => 'Error: ' . $e->getMessage()
+    ];
+} finally {
+    echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $conn = null;
 }
-
-// Encerra a conexão com o banco de dados
-$conexao = null;
-
-exit;
-
-?>

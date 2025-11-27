@@ -1,7 +1,5 @@
 <?php
 
-
-
 try {
 
     // Verifica se há filtros na URL e prepara a consulta conforme o filtro
